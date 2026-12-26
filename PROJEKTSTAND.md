@@ -1,25 +1,13 @@
-# PROJEKTSTAND — StromBlick
-
-Datum: 09.11.2026
-Version: **v1.0.0 — Erstlieferung**
-
-## Implementiert
-- Mobile-First-Oberfläche, installierbare PWA (Manifest, Service Worker)
-- Ersteinrichtung mit vorausgefüllten Werten aus der Stromrechnung
-- Foto auswählen/aufnehmen, OCR-Lesevorschlag und manuelle Bestätigung
-- Manuelle Zählerstandseingabe mit Plausibilitätskontrolle
-- Berechnung: Verbrauch, Kosten, Jahresprognose, Abschlagsbilanz
-- Zeitabschnittsweise Stromtarife, Diagramm aus interpolierten Messabständen
-- Abschlagszahlungen einzeln als bezahlt/offen markieren
-- Lokaler Speicher via IndexedDB, Export und vorsichtiger Import von JSON-Sicherungen
-
-## Noch nicht abgeschlossen
-- Installation und Fotofunktion auf dem echten Handy sowie Überprüfung mit einem echten Zählerfoto.
-- GitHub-Upload und Aktivierung von GitHub Pages durch Benutzer; keine Veröffentlichung bestätigt.
-- Nachweis, dass die aktuellen Stromtarifpreise der historischen Rechnung noch entsprechen.
-
-## Upgrade-/Rollback-Konzept
-- Vor jedem Update Backup im Menü **Einstellungen → Backup exportieren** erstellen.
-- Vorhandene Datei-Version im GitHub-Commit behalten; Updates mit Versionsnummer und getesteter Änderungsliste.
-- Rollback: alten GitHub-Commit wiederherstellen; Datenbank bleibt erhalten, solange das Schema kompatibel ist. Bei Schemaänderungen zusätzlich das entsprechende Backup wiederherstellen.
-- Vorhandene Mess- und Zahlungsdaten niemals bei einem App-Update automatisch zurücksetzen.
+# PROJEKTSTAND — StromBlick v1.4.0
+Stand: 26.12.2026
+Basis: GitHub main, Commit f343339a0237c2a0b73e617d24fcf1b8c56567b4 (v1.3.0).
+## Änderungen
+- WF-web.Strom: 34,97 ct/kWh brutto ab 01.01.2027, Grundpreis unverändert 180 €/Jahr.
+- Bei passendem Vorgängertarif (30,3569 oder 30,36 ct/kWh und 180 €/Jahr) wird der neue Tarif einmalig ergänzt. Bestehende Tarife ab diesem Datum oder individuell abweichende Vorgängertarife werden nicht geändert. Die bisherige v1.3.0-Abschlagsmigration bleibt unverändert.
+- Aktueller und nächster Tarif im aufklappbaren Detailbereich, Vergleich der angebotenen Jahrespreise bei identischem Vorjahresverbrauch. Keine unbestätigte staatliche Entlastung eingerechnet.
+- Tarifformular übernimmt beim Wechsel des Stichtags den dazu gespeicherten Preis.
+- Web-Cache und Android-Version aktualisiert.
+## Daten und Rollback
+Schema 1, Speichername, gespeicherte Messungen, Zahlungen und frühere Tarife unverändert durch die neue Tarifmigration. Vor dem Update JSON-Backup exportieren. Bei Rückkehr zu v1.3.0 bleibt der neue gespeicherte Tarif kompatibel; wenn gewünscht über Einstellungen korrigieren. Keine Deinstallation ohne geprüfte Sicherung.
+## Status
+Siehe TESTPROTOKOLL.md. APK-Build und echter Android-Test noch nicht bestätigt.

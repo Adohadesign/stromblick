@@ -1,5 +1,5 @@
 import {loadState,saveState} from './storage.mjs';
-import {activeTariff,calculate,dateMs,daysBetween,migrateOpenTemplateAdvances,formatEuro,formatNumber,niceDate,numberDE,todayLocal,validState} from './calculations.mjs';
+import {activeTariff,calculate,dateMs,daysBetween,migrateOpenTemplateAdvances,migrateKnownTariff2027,annualTariffComparison,formatEuro,formatNumber,niceDate,numberDE,todayLocal,validState} from './calculations.mjs';
 const $=id=>document.getElementById(id);
 const ID=()=>globalThis.crypto?.randomUUID?.()??('sb-'+Date.now()+'-'+Math.random().toString(36).slice(2));
 let state=null,toastTimer=null;
@@ -21,7 +21,7 @@ function validSetup(form){
  const start=fd.get('periodStart'),end=fd.get('periodEnd'),invoice=fd.get('invoiceDate');
  if(!Number.isFinite(a)||a<0||!Number.isFinite(b)||b<=0||!Number.isFinite(c)||c<0)throw Error('Bitte gültige Beträge und Zählerstände eingeben.');
  if(daysBetween(start,end)<1||daysBetween(end,invoice)<0)throw Error('Start, Ende und Rechnungsdatum passen nicht zusammen.');
- const next=clone(defaults);next.settings={baselineKwh:a,periodStart:start,periodEnd:end,invoiceDate:invoice,lastYearKwh:2819};next.tariffs=[{id:ID(),from:start,priceCt:b,baseYear:c}];validState(next);return next;
+ const next=clone(defaults);next.settings={baselineKwh:a,periodStart:start,periodEnd:end,invoiceDate:invoice,lastYearKwh:2819};next.tariffs=[{id:ID(),from:start,priceCt:b,baseYear:c}];validState(next);return migrateKnownTariff2027(next).state;
 }
 function present(){
  $('welcome').hidden=!!state;$('app').hidden=!state;
@@ -29,7 +29,30 @@ function present(){
 }
 function showPeriodSettings(){const f=$('settingsForm');const v=state.settings;
  for(const key of ['baselineKwh','periodStart','periodEnd','invoiceDate'])f.elements[key].value=key==='baselineKwh'?formatNumber(v[key]):v[key];f.elements.lastYearKwh.value=formatNumber(v.lastYearKwh??2819);
- const tariff=activeTariff(state.tariffs,todayLocal());f.elements.tariffDate.value=todayLocal();f.elements.priceCt.value=String(tariff.priceCt).replace('.',',');f.elements.baseYear.value=String(tariff.baseYear).replace('.',',');displayError('settingsError','');showDialog('settingsDialog');
+ f.elements.tariffDate.value=todayLocal();fillTariffFields();displayError('settingsError','');showDialog('settingsDialog');
+}
+function fillTariffFields(){
+ const f=$('settingsForm'),date=f.elements.tariffDate.value;
+ if(!date)return;
+ const tariff=activeTariff(state.tariffs,date);
+ f.elements.priceCt.value=String(tariff.priceCt).replace('.',',');
+ f.elements.baseYear.value=String(tariff.baseYear).replace('.',',');
+}
+function renderTariffs(){
+ const today=todayLocal(),current=activeTariff(state.tariffs,today);
+ const formatPrice=t=>new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:4}).format(t.priceCt)+' ct/kWh';
+ setText('currentTariff',formatPrice(current));
+ setText('tariffBase',formatEuro(current.baseYear/12)+' Grundpreis / Monat');
+ const next=[...state.tariffs].sort((a,b)=>a.from.localeCompare(b.from)).find(t=>t.from>today);
+ setText('nextTariff',next?'Ab '+niceDate(next.from)+': '+formatPrice(next)+' · '+formatEuro(next.baseYear/12)+'/Monat':'Kein weiterer Tarifwechsel gespeichert.');
+ const jan=state.tariffs.find(t=>t.from==='2027-01-01');
+ setText('tariffNotice',jan?'Gespeichert für 01.01.2027: '+formatPrice(jan):'WF-web.Strom laut Preisblatt: 34,97 ct/kWh ab 01.01.2027. Bei abweichendem Tarif bitte Einstellungen prüfen.');
+ const kwh=state.settings.lastYearKwh;
+ const cmp=annualTariffComparison(kwh);
+ setText('tariffComparisonUsage',cmp?'Bei '+formatNumber(kwh,2)+' kWh pro Jahr (Vorjahresverbrauch)':'Vorjahresverbrauch in den Einstellungen eintragen.');
+ setText('annualOldCost',cmp?formatEuro(cmp.old):'–');
+ setText('annualNewCost',cmp?formatEuro(cmp.newCost):'–');
+ setText('annualDifference',cmp?formatEuro(cmp.difference):'–');
 }
 function chart(monthly){const container=$('monthChart');container.replaceChildren();const dates=Object.keys(monthly).sort().slice(-6);if(!dates.length){const el=document.createElement('p');el.className='empty';el.textContent='Das Diagramm entsteht nach deiner ersten neuen Messung.';container.append(el);return;}
  const max=Math.max(...dates.map(k=>monthly[k]),1);
@@ -60,7 +83,7 @@ function render(){if(!state)return;
  $('quickBalance').classList.toggle('positive',c.forecastBalance>0);
  $('quickBalance').classList.toggle('warning',c.forecastBalance<0);
  const last=state.settings.lastYearKwh;const comparison=c.forecastKwh!=null&&Number.isFinite(last)&&last>0?Math.round(100*(c.forecastKwh/last-1)):null;setText('priorYearNote',comparison==null?'Vergleich mit dem Vorjahr nach der ersten Messung verfügbar.':`Vorjahr: ${formatNumber(last)} kWh · Prognose ${comparison>=0?'+':''}${comparison} % gegenüber dem Vorjahr`);$('priorYearNote').classList.toggle('warning',comparison!=null&&comparison>10);
- $('periodWarning').hidden=!c.needsNewPeriod;chart(c.monthly);renderReadings(c);renderPayments();
+ $('periodWarning').hidden=!c.needsNewPeriod;chart(c.monthly);renderReadings(c);renderPayments();renderTariffs();
 }
 async function commit(next,message){validState(next);await saveState(next);state=next;present();if(message)tell(message);}
 function openReading(){const form=$('readingForm');form.reset();displayError('readingError','');$('readingDateLabel').textContent=niceDate(todayLocal());showDialog('readingDialog');}
@@ -97,19 +120,20 @@ async function addPayment(ev){ev.preventDefault();try{const fd=formValues(ev.tar
 async function togglePayment(id){const next=clone(state);const p=next.payments.find(x=>x.id===id);if(!p)return;p.paid=!p.paid;try{await commit(next,p.paid?'Zahlung bestätigt.':'Zahlung wieder als offen markiert.');}catch(e){tell(e.message);}}
 function downloadBackup(){const payload={...clone(state),exportedAt:new Date().toISOString()};const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='StromBlick_Backup_'+todayLocal()+'.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);tell('Backup erstellt. Bitte sicher aufbewahren.');}
 async function importBackup(file){try{if(!file)return;if(file.size>3*1024*1024)throw Error('Sicherungsdatei ist zu groß.');const data=JSON.parse(await file.text());validState(data);const incoming={schemaVersion:1,settings:data.settings,tariffs:data.tariffs,readings:data.readings,payments:data.payments};
- if(!state){if(!confirm(`Backup mit ${incoming.readings.length} Messung(en) und ${incoming.payments.length} Zahlungen übernehmen?`))return;await commit(incoming,'Backup wiederhergestellt.');return;}
+ if(!state){if(!confirm(`Backup mit ${incoming.readings.length} Messung(en) und ${incoming.payments.length} Zahlungen übernehmen?`))return;await commit(migrateKnownTariff2027(incoming).state,'Backup wiederhergestellt.');return;}
  if(incoming.settings.periodStart!==state.settings.periodStart || incoming.settings.baselineKwh!==state.settings.baselineKwh)throw Error('Andere Abrechnungsbasis. Um keine Daten zu überschreiben, ist Zusammenführen nicht möglich.');
  const next=clone(state);const rids=new Set(next.readings.map(r=>r.id));const pids=new Set(next.payments.map(p=>p.id));const tdates=new Set(next.tariffs.map(t=>t.from));
  let added=0;for(const r of incoming.readings){if(!rids.has(r.id)&&!next.readings.some(x=>x.date===r.date&&Math.abs(x.kwh-r.kwh)<.00001)){next.readings.push(r);rids.add(r.id);added++;}}
  for(const p of incoming.payments){if(!pids.has(p.id)){next.payments.push(p);pids.add(p.id);}}
  for(const t of incoming.tariffs){if(!tdates.has(t.from)){next.tariffs.push(t);tdates.add(t.from);}}
  validState(next);if(!confirm(`${added} zusätzliche Messung(en) importieren? Vorhandene Einstellungen und Daten bleiben erhalten.`))return;
- await commit(next,'Backup zusammengeführt.');
+ await commit(migrateKnownTariff2027(next).state,'Backup zusammengeführt.');
  }catch(e){tell('Import fehlgeschlagen: '+e.message);}finally{$('importFile').value='';}}
 function wire(){
  $('setupForm').addEventListener('submit',async ev=>{ev.preventDefault();try{await commit(validSetup(ev.target),'StromBlick eingerichtet.');}catch(e){tell(e.message);}});
  $('setupImport').addEventListener('click',()=>{$('importFile').click();});
  $('settingsButton').addEventListener('click',showPeriodSettings);
+ $('settingsForm').elements.tariffDate.addEventListener('change',fillTariffFields);
  document.querySelectorAll('[data-close]').forEach(btn=>btn.addEventListener('click',()=>closeDialog(btn.dataset.close)));
  $('readingForm').addEventListener('submit',saveReading);$('settingsForm').addEventListener('submit',saveSettings);$('paymentForm').addEventListener('submit',addPayment);
  $('addPayment').addEventListener('click',()=>{$('paymentForm').reset();$('paymentForm').elements.date.value=todayLocal();$('paymentForm').elements.amount.value='150,00';showDialog('paymentDialog');});
@@ -118,7 +142,7 @@ function wire(){
  $('importFile').addEventListener('change',event=>importBackup(event.target.files?.[0]));
  $('manualButton').addEventListener('click',openReading);
 }
-async function start(){wire();try{state=await loadState();let migrated=0;if(state){validState(state);const upgrade=migrateOpenTemplateAdvances(state);if(upgrade.count){validState(upgrade.state);await saveState(upgrade.state);state=upgrade.state;migrated=upgrade.count;}}present();if(migrated)tell(`${migrated} offene Abschläge wurden von 94 € auf 150 € geändert. Bereits bezahlte bleiben erhalten.`);}catch(e){$('welcome').hidden=false;fillSetup();$('setupForm').querySelector('button[type=submit]').disabled=true;tell('Lokaler Speicher nicht verfügbar: '+e.message);}
+async function start(){wire();try{state=await loadState();let migrated=0,tariffAdded=false;if(state){validState(state);const upgrade=migrateOpenTemplateAdvances(state);const tariff=migrateKnownTariff2027(upgrade.state);if(upgrade.count||tariff.added){validState(tariff.state);await saveState(tariff.state);state=tariff.state;migrated=upgrade.count;tariffAdded=tariff.added;}}present();if(tariffAdded||migrated){const messages=[];if(tariffAdded)messages.push('Tarif ab 01.01.2027: 34,97 ct/kWh gespeichert.');if(migrated)messages.push(migrated+' offene Standardabschläge wurden auf 150 € geändert.');tell(messages.join(' '));}}catch(e){$('welcome').hidden=false;fillSetup();$('setupForm').querySelector('button[type=submit]').disabled=true;tell('Lokaler Speicher nicht verfügbar: '+e.message);}
  if('serviceWorker' in navigator&&['https:','http:'].includes(location.protocol)){navigator.serviceWorker.register('./service-worker.js').catch(()=>{});}
 }
 start();

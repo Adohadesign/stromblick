@@ -125,3 +125,22 @@ export function migrateOpenTemplateAdvances(state) {
   });
   return {state: count > 0 ? {...state, payments} : state, count};
 }
+
+
+// v1.4.0 — published WF-web.Strom gross tariff from 01.01.2027.
+// Only add the known rate if the preceding rate matches the 2026 tariff.
+// Never overwrite an existing tariff, reading, payment or setting.
+export function migrateKnownTariff2027(state) {
+  const tariffs=state.tariffs, from='2027-01-01', previous='2026-12-31';
+  if(tariffs.length>=300 || tariffs.some(t=>t.from===from) || !tariffs.some(t=>t.from<=previous))
+    return {state,added:false};
+  const old=activeTariff(tariffs,previous);
+  if(![30.3569,30.36].some(p=>Math.abs(p-old.priceCt)<1e-8) || old.baseYear!==180)
+    return {state,added:false};
+  return {state:{...state,tariffs:[...tariffs,{id:'wf-web-strom-2027-01-01',from,priceCt:34.97,baseYear:180}]},added:true};
+}
+export function annualTariffComparison(kwh) {
+  if(!Number.isFinite(kwh)||kwh<0)return null;
+  const old=kwh*.3036+180,newCost=kwh*.3497+180;
+  return {old,newCost,difference:newCost-old};
+}

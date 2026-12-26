@@ -1,36 +1,15 @@
 # MASTERKONZEPT — StromBlick
-
-Stand: 09.11.2026 · Produktversion: v1.0.0
-
-## Zweck
-Ein einziger Nutzer erfasst Stromzählerstände auf einem Android-Handy per Foto/OCR oder manuell. Die App zeigt gemessene Verbräuche, Kosten, geschätzte Monatsverteilung, Jahresprognosen und Abschlagzahlungen an. Elektrische Warmwasserbereitung ist Teil des gesamten gemessenen Stromverbrauchs; einzelne Geräte werden nicht erfasst.
-
-## Feste Entscheidungen
-- Ein Gerät: Android-Handy, Mobile-First, installierbare Progressive Web App.
-- GitHub-Repository `Adohadesign/stromblick`, GitHub Pages.
-- Lokale Datenhaltung per IndexedDB ohne Server und Benutzerkonto.
-- Eigenständiges Backup und Wiederherstellen (JSON).
-- OCR ist eine **Eingabehilfe**, kein automatisches stilles Buchen: Messwert muss bestätigt werden.
-- Keine echten Messungen, Preise nach August 2026 oder Zahlungseingänge werden erfunden.
-- Historische Preise müssen bei Preiswechsel aktualisierbar sein.
-
-## Datenmodell
-- `settings`: Grundzählerstand, Ablesedatum, Periodenende, erwartetes Rechnungsdatum, Vorjahresverbrauch.
-- `tariffs`: Beginn, Brutto-Arbeitspreis in Cent/kWh inklusive Stromsteuer, jährlicher Grundpreis brutto.
-- `readings`: interne ID, Messdatum, abgelesene kWh, Zeitstempel.
-- `payments`: interne ID, Fälligkeitsdatum, Betrag, bestätigt bezahlt (ja/nein).
-- Schema `1`. Sicherung ist JSON mit vollständigen Datenfeldern.
-
-## Berechnung und Darstellung
-- Die Zählerdifferenz zwischen gemessenen Werten ist Verbrauch. Negative Fortschritte sind unplausibel und werden abgelehnt.
-- Der Arbeitspreis wird mit kWh multipliziert; Grundpreis wird anteilig nach Tagen berechnet.
-- Tarifwechsel ohne Messung am Stichtag und Monatsdiagramme basieren auf gleichmäßig verteiltem Verbrauch, ausdrücklich als Schätzung markiert.
-- Jahresprognosen verwenden den bisherigen Tagesdurchschnitt und einen zukünftigen Zahlungsplan. Keine verbindliche Rechnung.
-- Tatsächlich bezahlte Abschläge und geplante/offene Abschläge werden separat behandelt.
-
-## Grenzen und Weiterentwicklung
-- OCR benötigt eine Internetverbindung für die extern geladene Bibliothek und gegebenenfalls Sprachmodelle.
-- Keine Synchronisation auf andere Geräte.
-- Kein automatisch nachgereichtes Tarifwissen und keine automatische Zahlungserkennung.
-- Ein vollständiger Jahresabschluss mit Archivansicht, Korrektur/Editieren einzelner Messungen und Offline-OCR ist für spätere Versionen vorgesehen, nicht Bestandteil v1.0.0.
-- Änderungen erfolgen versioniert, nach Datensicherung und Regressionstests.
+Stand: 26.12.2026 · Produktversion v1.4.0
+## Zweck und feste Entscheidungen
+Ein Nutzer erfasst Stromzählerstände manuell auf einem Android-Handy mit automatischem Datum. Mobile-First-PWA auf GitHub Pages sowie Android-WebView-APK, lokale IndexedDB ohne Server/Cloud, Backup und Import als JSON. Keine automatisierte Foto-/OCR-Eingabe im aktuellen bestätigten Quellcode. Elektrische Heizung und Warmwasser sind Teil des gesamten gemessenen Stromverbrauchs. Kein Geräte-Einzelverbrauch.
+## Datenmodell (Schema 1)
+- settings: Grundzählerstand, Start- und Enddatum, erwartetes Rechnungsdatum, Vorjahresverbrauch.
+- tariffs: Beginn, Brutto-Arbeitspreis in Cent/kWh, Jahresgrundpreis brutto.
+- readings: ID, Messdatum, kWh, Zeitstempel.
+- payments: ID, Fälligkeitsdatum, Betrag, bestätigt bezahlt.
+## Berechnung und Anzeige
+Zählerdifferenz, Plausibilitätskontrolle, Kosten nach zeitlich gültigem Tarif, anteiliger Grundpreis, Monatsdiagramm und Jahresprognose. Verteilung zwischen Ablesungen ist eine Schätzung, ebenso Prognosen auf Basis des Tagesdurchschnitts. Bezahlte und offene Abschläge werden separat behandelt.
+Seit v1.3.0: 150 € offene Standardabschlagsvorlage; frühere bestätigte Zahlungen und individuelle Einträge bleiben unberührt.
+Seit v1.4.0: bestätigter WF-web.Strom-Preis 34,97 ct/kWh ab 01.01.2027; nur bei eindeutig passendem altem Preis ohne bestehenden Stichtag automatisch ergänzen. Unbestätigte Steuerentlastungen nicht einrechnen. Vergleich der Preise 2026/2027 bei identischem Verbrauch; aktuelle/kommende Tarife anzeigen. Individuelle Tarifänderungen weiterhin in Einstellungen.
+## Grenzen
+Keine Cloud-Synchronisation, keine automatische Zahlungserkennung, kein vollständiges Jahresarchiv. Messlücken und saisonale Verbräuche können Prognoseabweichungen verursachen. Änderungen immer versioniert, mit Backup und Regressionstests.
